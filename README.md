@@ -1,5 +1,7 @@
 # ClearTone — Research-Grounded Hearing Screening
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](./LICENSE)
+
 **ClearTone** is a 100% client-side, accessible hearing screening web application built with React, TypeScript, Vite, Tailwind CSS, and the native **Web Audio API**. It screens each ear independently across standard audiometric frequencies (`250–8,000 Hz`) plus extended high frequencies (`10–16 kHz`) and compares estimated thresholds against **ISO 7029:2017** age- and sex-specific normative ranges.
 
 > **Medical Disclaimer:** ClearTone is an educational hearing screening tool, not a medical diagnosis. Consumer headphones and home environments cannot replace acoustically calibrated clinical audiometry. If you experience sudden hearing loss, ear pain, tinnitus, dizziness, or noticeable ear asymmetry, please consult a licensed audiologist or physician.
@@ -59,3 +61,9 @@ npm run build
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, `lucide-react`
 - **Audio:** Native Web Audio API (`OscillatorNode`, `GainNode`, `StereoPannerNode`, `DynamicsCompressorNode`, `AnalyserNode`)
 - **Testing:** Vitest
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — anyone is free to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the software. See [LICENSE](./LICENSE) for full details.
