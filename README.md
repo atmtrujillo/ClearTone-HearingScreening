@@ -6,6 +6,15 @@
 
 ---
 
+## Demo (Silent Walkthrough)
+
+![ClearTone Silent Walkthrough](./docs/cleartone-demo.gif)
+
+*Silent 30-second walkthrough (no audio track): Setup Wizard → Calibration → Pure-Tone Screening → High-Frequency Check → Interactive ISO 7029:2017 SVG Audiogram.*  
+*[Download / view full HD silent MP4 (`1280×780`, no sound)](./docs/cleartone-demo.mp4)*
+
+---
+
 ## Features
 
 - **5-Step Guided Setup Wizard**
