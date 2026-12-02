@@ -1,5 +1,9 @@
+import { useState } from 'react'
 import { AlertCircle, User } from 'lucide-react'
 import type { BiologicalSex, UserProfile } from '../../types/audiology'
+
+const MIN_AGE = 8
+const MAX_AGE = 90
 
 interface ProfileStepProps {
   profile: UserProfile
@@ -29,11 +33,42 @@ const SEX_OPTIONS: Array<{
 ]
 
 export function ProfileStep({ profile, onChange }: ProfileStepProps) {
-  const handleAgeChange = (raw: string) => {
-    const parsed = parseInt(raw, 10)
-    if (Number.isNaN(parsed)) return
-    onChange({ ...profile, age: Math.max(8, Math.min(90, parsed)) })
+  const [isEditingAge, setIsEditingAge] = useState(false)
+  const [ageDraft, setAgeDraft] = useState(String(profile.age))
+
+  const clampAge = (value: number) => Math.max(MIN_AGE, Math.min(MAX_AGE, value))
+
+  const commitAge = (nextAge: number) => {
+    const clamped = clampAge(nextAge)
+    setAgeDraft(String(clamped))
+    onChange({ ...profile, age: clamped })
   }
+
+  const handleAgeInputChange = (raw: string) => {
+    const digitsOnly = raw.replace(/\D/g, '').slice(0, 3)
+    setAgeDraft(digitsOnly)
+    if (digitsOnly === '') return
+    const parsed = parseInt(digitsOnly, 10)
+    if (!Number.isNaN(parsed) && parsed >= MIN_AGE && parsed <= MAX_AGE) {
+      onChange({ ...profile, age: parsed })
+    }
+  }
+
+  const handleAgeInputBlur = () => {
+    setIsEditingAge(false)
+    if (ageDraft.trim() === '') {
+      setAgeDraft(String(profile.age))
+      return
+    }
+    const parsed = parseInt(ageDraft, 10)
+    if (Number.isNaN(parsed)) {
+      setAgeDraft(String(profile.age))
+      return
+    }
+    commitAge(parsed)
+  }
+
+  const displayedAge = isEditingAge ? ageDraft : String(profile.age)
 
   return (
     <div className="space-y-6">
@@ -60,9 +95,7 @@ export function ProfileStep({ profile, onChange }: ProfileStepProps) {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                onChange({ ...profile, age: Math.max(8, profile.age - 1) })
-              }
+              onClick={() => commitAge(profile.age - 1)}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
               aria-label="Decrease age"
             >
@@ -70,18 +103,26 @@ export function ProfileStep({ profile, onChange }: ProfileStepProps) {
             </button>
             <input
               id="cleartone-age"
-              type="number"
-              min={8}
-              max={90}
-              value={profile.age}
-              onChange={(e) => handleAgeChange(e.target.value)}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={displayedAge}
+              onFocus={() => {
+                setAgeDraft(String(profile.age))
+                setIsEditingAge(true)
+              }}
+              onChange={(e) => handleAgeInputChange(e.target.value)}
+              onBlur={handleAgeInputBlur}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur()
+                }
+              }}
               className="h-10 w-20 rounded-xl border border-slate-300 bg-white text-center text-lg font-bold text-slate-900"
             />
             <button
               type="button"
-              onClick={() =>
-                onChange({ ...profile, age: Math.min(90, profile.age + 1) })
-              }
+              onClick={() => commitAge(profile.age + 1)}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-lg font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
               aria-label="Increase age"
             >
@@ -95,7 +136,7 @@ export function ProfileStep({ profile, onChange }: ProfileStepProps) {
           min={12}
           max={90}
           value={Math.max(12, Math.min(90, profile.age))}
-          onChange={(e) => handleAgeChange(e.target.value)}
+          onChange={(e) => commitAge(parseInt(e.target.value, 10))}
           aria-label="Age slider"
           className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-teal-600"
         />

@@ -54,6 +54,32 @@ describe('ClearTone UI Components', () => {
     expect(onStart).toHaveBeenCalledTimes(1)
   })
 
+  it('allows clearing and manually typing a new age in ProfileStep without getting stuck', () => {
+    const onChange = vi.fn()
+    render(<ProfileStep profile={{ age: 90, sex: 'male' }} onChange={onChange} />)
+
+    const ageInput = screen.getByLabelText(/Your Age \(years\)/i) as HTMLInputElement
+    fireEvent.focus(ageInput)
+
+    // Deleting all digits leaves the field cleanly empty (no leftover "9")
+    fireEvent.change(ageInput, { target: { value: '9' } })
+    expect(ageInput.value).toBe('9')
+    fireEvent.change(ageInput, { target: { value: '' } })
+    expect(ageInput.value).toBe('')
+
+    // Typing a fresh two-digit age ("4" then "2") works without premature clamping
+    fireEvent.change(ageInput, { target: { value: '4' } })
+    expect(ageInput.value).toBe('4')
+    fireEvent.change(ageInput, { target: { value: '42' } })
+    expect(ageInput.value).toBe('42')
+    expect(onChange).toHaveBeenLastCalledWith({ age: 42, sex: 'male' })
+
+    // Blurring an out-of-range value clamps cleanly to [8, 90]
+    fireEvent.change(ageInput, { target: { value: '120' } })
+    fireEvent.blur(ageInput)
+    expect(onChange).toHaveBeenLastCalledWith({ age: 90, sex: 'male' })
+  })
+
   it('shows under-18 ISO 7029 note in ProfileStep and Speakers warning in HeadphoneStep', () => {
     render(<ProfileStep profile={{ age: 15, sex: 'female' }} onChange={vi.fn()} />)
     expect(screen.getByText(/Under 18 Note:/i)).toBeInTheDocument()
