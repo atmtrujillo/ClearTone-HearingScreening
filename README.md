@@ -1,6 +1,10 @@
 # ClearTone — Research-Grounded Hearing Screening
 
+[![CI & Deploy](https://github.com/atmtrujillo/ClearTone-HearingScreening/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/atmtrujillo/ClearTone-HearingScreening/actions/workflows/ci-cd.yml)
+[![Live Site](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0d9488.svg)](https://atmtrujillo.github.io/ClearTone-HearingScreening/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](./LICENSE)
+
+**Live App:** https://atmtrujillo.github.io/ClearTone-HearingScreening/
 
 **ClearTone** is a 100% client-side, accessible hearing screening web application built with React, TypeScript, Vite, Tailwind CSS, and the native **Web Audio API**. It screens each ear independently across standard audiometric frequencies (`250–8,000 Hz`) plus extended high frequencies (`10–16 kHz`) and compares estimated thresholds against **ISO 7029:2017** age- and sex-specific normative ranges.
 
