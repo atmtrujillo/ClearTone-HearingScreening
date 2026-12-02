@@ -7,19 +7,20 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+# Principle of least privilege: grant permissions explicitly per job
+permissions: {}
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages-deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
-    name: Lint, Typecheck, Test & Build
+  quality:
+    name: Lint, Typecheck & Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -33,14 +34,91 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run linter (oxlint)
+      - name: Lint (zero warnings allowed)
         run: npm run lint
 
-      - name: Run unit & component tests (Vitest)
-        run: npm test
+      - name: TypeScript typecheck
+        run: npm run typecheck
 
-      - name: Type-check & build production bundle
+      - name: Security audit (high/critical)
+        run: npm audit --audit-level=high
+
+  test:
+    name: Unit & Component Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Vitest suite with coverage thresholds
+        run: npm run test:coverage
+
+      - name: Publish coverage summary
+        if: always() && hashFiles('coverage/coverage-summary.json') != ''
+        run: |
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync("coverage/coverage-summary.json", "utf8"));
+            const t = data.total;
+            const summary = [
+              "### Test Coverage Summary",
+              "| Metric | Covered | Total | Pct |",
+              "| :--- | ---: | ---: | ---: |",
+              `| Statements | ${t.statements.covered} | ${t.statements.total} | **${t.statements.pct}%** |`,
+              `| Branches | ${t.branches.covered} | ${t.branches.total} | **${t.branches.pct}%** |`,
+              `| Functions | ${t.functions.covered} | ${t.functions.total} | **${t.functions.pct}%** |`,
+              `| Lines | ${t.lines.covered} | ${t.lines.total} | **${t.lines.pct}%** |`,
+            ].join("\n");
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
+          '
+
+  build:
+    name: Build & Package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production bundle
         run: npm run build
+
+      - name: Publish bundle size summary
+        run: |
+          {
+            echo "### Production Bundle Summary"
+            echo "| Asset | Size |"
+            echo "| :--- | ---: |"
+            for f in dist/index.html dist/assets/*; do
+              size=$(du -h "$f" | cut -f1)
+              echo "| \`$f\` | $size |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure GitHub Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -53,10 +131,14 @@ jobs:
           path: ./dist
 
   deploy:
-    name: Deploy to GitHub Pages
-    needs: ci
+    name: Deploy & Smoke Test
+    needs: [quality, test, build]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -64,3 +146,26 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      - name: Post-deploy live smoke check
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          echo "Checking live site: $PAGE_URL"
+          HTML=$(curl -fsSL --retry 3 --retry-delay 5 "$PAGE_URL")
+          echo "$HTML" | grep -q "ClearTone" || { echo "Expected ClearTone title not found"; exit 1; }
+
+          JS_PATH=$(echo "$HTML" | grep -oE 'assets/index-[^"]+\.js' | head -n 1)
+          CSS_PATH=$(echo "$HTML" | grep -oE 'assets/index-[^"]+\.css' | head -n 1)
+
+          curl -fsSI --retry 3 --retry-delay 3 "${PAGE_URL}${JS_PATH}" > /dev/null
+          curl -fsSI --retry 3 --retry-delay 3 "${PAGE_URL}${CSS_PATH}" > /dev/null
+
+          {
+            echo "### Live Deployment Verified"
+            echo "- **URL:** ${PAGE_URL}"
+            echo "- **HTML:** HTTP 200 (contains \`ClearTone\`)"
+            echo "- **JS Asset:** \`${JS_PATH}\` (HTTP 200)"
+            echo "- **CSS Asset:** \`${CSS_PATH}\` (HTTP 200)"
+          } >> "$GITHUB_STEP_SUMMARY"
