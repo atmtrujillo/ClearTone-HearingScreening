@@ -62,11 +62,10 @@ export function PureToneTest({
   const thresholdsRef = useRef(completedThresholds)
   const falseAlarmsRef = useRef(totalFalseAlarms)
 
-  staircaseRef.current = staircase
-  freqIndexRef.current = freqIndex
-  thresholdsRef.current = completedThresholds
-  falseAlarmsRef.current = totalFalseAlarms
-  phaseRef.current = phase
+  const effectivePhase: TrialPhase =
+    isGloballyMuted && (phase === 'waiting' || phase === 'presenting')
+      ? 'paused'
+      : phase
 
   const currentFreq = TEST_FREQUENCIES_ORDER[freqIndex]
   const isLeft = ear === 'left'
@@ -82,6 +81,15 @@ export function PureToneTest({
     }
   }, [])
 
+  // Keep refs synchronized outside render for React Compiler cleanliness
+  useEffect(() => {
+    staircaseRef.current = staircase
+    freqIndexRef.current = freqIndex
+    thresholdsRef.current = completedThresholds
+    falseAlarmsRef.current = totalFalseAlarms
+    phaseRef.current = effectivePhase
+  }, [staircase, freqIndex, completedThresholds, totalFalseAlarms, effectivePhase])
+
   // Stop audio & timers cleanly on unmount
   useEffect(() => {
     return () => {
@@ -90,14 +98,18 @@ export function PureToneTest({
     }
   }, [clearTimers])
 
-  // Pause automatically if global Emergency Mute is triggered
+  // Stop timers & audio if global Emergency Mute is triggered
   useEffect(() => {
-    if (isGloballyMuted && (phase === 'waiting' || phase === 'presenting')) {
+    if (isGloballyMuted) {
       clearTimers()
       sharedAudioEngine.stopAll()
-      setPhase('paused')
+      phaseRef.current = 'paused'
     }
-  }, [isGloballyMuted, phase, clearTimers])
+  }, [isGloballyMuted, clearTimers])
+
+  const scheduleNextTrialRef = useRef<(state: FrequencyStaircaseState) => void>(
+    () => {},
+  )
 
   const advanceAfterResponse = useCallback(
     (heard: boolean, isCatch: boolean) => {
@@ -152,46 +164,44 @@ export function PureToneTest({
     [clearTimers, onComplete],
   )
 
-  const scheduleNextTrialRef = useRef<(state: FrequencyStaircaseState) => void>(
-    () => {},
-  )
-
-  scheduleNextTrialRef.current = (stateForNext: FrequencyStaircaseState) => {
-    clearTimers()
-    setPhase('waiting')
-    phaseRef.current = 'waiting'
-    respondedThisWindowRef.current = false
-
-    const isdMs = getNextInterStimulusDelayMs()
-    timerRef.current = window.setTimeout(() => {
-      if (phaseRef.current !== 'waiting') return
-
-      const isCatch = shouldScheduleCatchTrial(stateForNext)
-      activeTrialIsCatchRef.current = isCatch
+  useEffect(() => {
+    scheduleNextTrialRef.current = (stateForNext: FrequencyStaircaseState) => {
+      clearTimers()
+      setPhase('waiting')
+      phaseRef.current = 'waiting'
       respondedThisWindowRef.current = false
-      setPhase('presenting')
-      phaseRef.current = 'presenting'
 
-      if (!isCatch) {
-        void sharedAudioEngine.playCalibratedTone({
-          frequencyHz: stateForNext.frequency,
-          ear,
-          dbHl: stateForNext.currentDb,
-          referenceDbfs,
-          durationSec: TONE_DURATION_MS / 1000,
-        })
-      }
-
+      const isdMs = getNextInterStimulusDelayMs()
       timerRef.current = window.setTimeout(() => {
-        if (
-          phaseRef.current === 'presenting' &&
-          !respondedThisWindowRef.current
-        ) {
-          advanceAfterResponse(false, isCatch)
+        if (phaseRef.current !== 'waiting') return
+
+        const isCatch = shouldScheduleCatchTrial(stateForNext)
+        activeTrialIsCatchRef.current = isCatch
+        respondedThisWindowRef.current = false
+        setPhase('presenting')
+        phaseRef.current = 'presenting'
+
+        if (!isCatch) {
+          void sharedAudioEngine.playCalibratedTone({
+            frequencyHz: stateForNext.frequency,
+            ear,
+            dbHl: stateForNext.currentDb,
+            referenceDbfs,
+            durationSec: TONE_DURATION_MS / 1000,
+          })
         }
-      }, RESPONSE_WINDOW_MS)
-    }, isdMs)
-  }
+
+        timerRef.current = window.setTimeout(() => {
+          if (
+            phaseRef.current === 'presenting' &&
+            !respondedThisWindowRef.current
+          ) {
+            advanceAfterResponse(false, isCatch)
+          }
+        }, RESPONSE_WINDOW_MS)
+      }, isdMs)
+    }
+  }, [advanceAfterResponse, clearTimers, ear, referenceDbfs])
 
   const handleStartOrResume = async () => {
     onClearGlobalMute()
@@ -299,16 +309,16 @@ export function PureToneTest({
       <section className="rounded-3xl border border-slate-200/80 bg-white p-6 text-center shadow-sm sm:p-10 space-y-6">
         <div className="space-y-2">
           <h2 className="text-2xl font-bold text-slate-900">
-            {phase === 'ready'
+            {effectivePhase === 'ready'
               ? `Ready to screen your ${isLeft ? 'Left' : 'Right'} Ear`
-              : phase === 'paused'
+              : effectivePhase === 'paused'
                 ? 'Screening Paused'
                 : 'Listen closely for soft pure tones'}
           </h2>
           <p className="mx-auto max-w-md text-sm leading-relaxed text-slate-600">
-            {phase === 'ready'
+            {effectivePhase === 'ready'
               ? 'Tones will play at irregular intervals—some very soft, plus occasional silent pauses. Press the button or tap Spacebar whenever you hear a tone.'
-              : phase === 'paused'
+              : effectivePhase === 'paused'
                 ? 'Take a moment whenever you need. Resume when you are ready to continue.'
                 : 'Tap "I Hear It" or press the Spacebar as soon as you detect even a faint beep.'}
           </p>
@@ -316,7 +326,7 @@ export function PureToneTest({
 
         {/* Interactive Action Area */}
         <div className="flex flex-col items-center justify-center py-4">
-          {phase === 'ready' || phase === 'paused' ? (
+          {effectivePhase === 'ready' || effectivePhase === 'paused' ? (
             <button
               type="button"
               onClick={() => void handleStartOrResume()}
@@ -324,7 +334,7 @@ export function PureToneTest({
             >
               <Play className="h-5 w-5" aria-hidden="true" />
               <span>
-                {phase === 'ready'
+                {effectivePhase === 'ready'
                   ? `Start ${isLeft ? 'Left' : 'Right'} Ear Screening`
                   : 'Resume Screening'}
               </span>
@@ -370,7 +380,7 @@ export function PureToneTest({
             >
               {feedbackMsg}
             </p>
-          ) : phase === 'waiting' || phase === 'presenting' ? (
+          ) : effectivePhase === 'waiting' || effectivePhase === 'presenting' ? (
             <p className="inline-flex items-center gap-2 text-xs font-medium text-slate-500">
               <span className="h-2 w-2 rounded-full bg-teal-500 animate-pulse" />
               Screening active • Randomized intervals active
@@ -379,7 +389,7 @@ export function PureToneTest({
         </div>
 
         {/* Pause Control */}
-        {(phase === 'waiting' || phase === 'presenting') && (
+        {(effectivePhase === 'waiting' || effectivePhase === 'presenting') && (
           <div className="flex justify-center pt-2 border-t border-slate-100">
             <button
               type="button"

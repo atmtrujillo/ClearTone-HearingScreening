@@ -32,12 +32,7 @@ export function HighFreqCheck({
   })
 
   const currentFreq = HIGH_FREQUENCIES[stepIdx]
-
-  useEffect(() => {
-    if (isGloballyMuted) {
-      setIsPlaying(false)
-    }
-  }, [isGloballyMuted])
+  const activePlaying = isPlaying && !isGloballyMuted
 
   useEffect(() => {
     return () => {
@@ -156,7 +151,7 @@ export function HighFreqCheck({
             type="button"
             onClick={() => void playCurrentTone(currentFreq)}
             className={`inline-flex items-center gap-2.5 rounded-2xl px-7 py-4 text-base font-semibold text-white shadow-md transition cursor-pointer ${
-              isPlaying
+              activePlaying
                 ? 'bg-teal-700 ring-4 ring-teal-200 animate-soft-pulse'
                 : 'bg-teal-600 hover:bg-teal-700'
             }`}
@@ -167,7 +162,7 @@ export function HighFreqCheck({
               <Volume2 className="h-5 w-5" aria-hidden="true" />
             )}
             <span>
-              {isPlaying
+              {activePlaying
                 ? `Playing ${currentFreq / 1000} kHz…`
                 : hasPlayedCurrent
                   ? `Replay ${currentFreq / 1000} kHz Tone`

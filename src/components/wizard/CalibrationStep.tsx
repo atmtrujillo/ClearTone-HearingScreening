@@ -20,13 +20,13 @@ export function CalibrationStep({
   onAudioStarted,
 }: CalibrationStepProps) {
   const [isPlaying, setIsPlaying] = useState(false)
+  const activePlaying = isPlaying && !isGloballyMuted
 
   useEffect(() => {
-    if (isGloballyMuted && isPlaying) {
+    if (isGloballyMuted) {
       sharedAudioEngine.stopCalibrationPulse()
-      setIsPlaying(false)
     }
-  }, [isGloballyMuted, isPlaying])
+  }, [isGloballyMuted])
 
   useEffect(() => {
     return () => {
@@ -35,7 +35,7 @@ export function CalibrationStep({
   }, [])
 
   const toggleTone = async () => {
-    if (isPlaying) {
+    if (activePlaying) {
       sharedAudioEngine.stopCalibrationPulse()
       setIsPlaying(false)
     } else {
@@ -94,12 +94,12 @@ export function CalibrationStep({
             type="button"
             onClick={() => void toggleTone()}
             className={`inline-flex items-center gap-2.5 rounded-2xl px-5 py-3 text-sm font-semibold shadow-sm transition cursor-pointer ${
-              isPlaying
+              activePlaying
                 ? 'bg-slate-900 text-white hover:bg-slate-800'
                 : 'bg-teal-600 text-white hover:bg-teal-700'
             }`}
           >
-            {isPlaying ? (
+            {activePlaying ? (
               <>
                 <Pause className="h-4 w-4" aria-hidden="true" />
                 <span>Pause 1,000 Hz Reference Tone</span>
